@@ -1,7 +1,6 @@
 import streamlit as st
+import streamlit.components.v1 as components
 import requests
-import py3Dmol
-from stmol import showmol
 
 st.set_page_config(page_title="BioStruct Function Finder", layout="wide")
 
@@ -24,8 +23,7 @@ def fetch_uncharacterized(query, limit):
 
 # Function to find closest characterized match
 def find_known_match(sequence):
-    # Queries UniProt for reviewed (known function) proteins with similar sequence motifs
-    motif = sequence[:30] # Using N-terminal signature for rapid prototype matching
+    motif = sequence[:30]
     url = f"https://uniprot.org({motif})+AND+(reviewed:true)&format=json&size=1"
     response = requests.get(url)
     if response.status_code == 200:
@@ -34,16 +32,25 @@ def find_known_match(sequence):
             return results[0]
     return None
 
-# Function to render 3D structure from AlphaFold
+# Function to render 3D structure directly via 3Dmol.js (no stmol required)
 def render_3d_structure(uniprot_id):
     pdb_url = f"https://ebi.ac.uk{uniprot_id}-F1-model_v4.pdb"
     pdb_res = requests.get(pdb_url)
     if pdb_res.status_code == 200:
-        view = py3Dmol.view(width=500, height=400)
-        view.addModel(pdb_res.text, "pdb")
-        view.setStyle({"cartoon": {"color": "spectrum"}})
-        view.zoomTo()
-        showmol(view, height=400, width=500)
+        pdb_data = pdb_res.text.replace("\n", "\\n").replace("'", "\\'")
+        html_code = f"""
+        <script src="https://3dmol.org"></script>
+        <div id="container_{uniprot_id}" style="width: 100%; height: 400px; position: relative;"></div>
+        <script>
+            let element = document.getElementById('container_{uniprot_id}');
+            let viewer = $3Dmol.createViewer(element, {{backgroundColor: 'white'}});
+            viewer.addModel('{pdb_data}', 'pdb');
+            viewer.setStyle({{}}, {{cartoon: {{color: 'spectrum'}}}});
+            viewer.zoomTo();
+            viewer.render();
+        </script>
+        """
+        components.html(html_code, height=420)
     else:
         st.warning("3D AlphaFold structure not yet available for this specific ID.")
 
@@ -69,7 +76,6 @@ if st.sidebar.button("Scan Database"):
                     st.subheader("Structural & Functional Prediction")
                     st.write(f"**Sequence Length:** {len(seq)} amino acids")
                     
-                    # Compare with assigned molecules
                     match = find_known_match(seq)
                     if match:
                         match_id = match.get("primaryAccession")
